@@ -17,6 +17,7 @@
 import logging
 from functools import cached_property
 
+from lerobot.cameras import make_cameras_from_configs
 from lerobot.processor import RobotAction, RobotObservation
 from lerobot.robots.so_follower import SOFollower, SOFollowerRobotConfig
 
@@ -61,8 +62,15 @@ class BiSOFollower(Robot):
         self.left_arm = SOFollower(left_arm_config)
         self.right_arm = SOFollower(right_arm_config)
 
+        # Top-level cameras (shared across both arms)
+        self._top_level_cameras = make_cameras_from_configs(config.cameras)
+
         # Only for compatibility with other parts of the codebase that expect a `robot.cameras` attribute
-        self.cameras = {**self.left_arm.cameras, **self.right_arm.cameras}
+        self.cameras = {
+            **self.left_arm.cameras,
+            **self.right_arm.cameras,
+            **self._top_level_cameras,
+        }
 
     @property
     def _motors_ft(self) -> dict[str, type]:
@@ -78,10 +86,15 @@ class BiSOFollower(Robot):
     def _cameras_ft(self) -> dict[str, tuple]:
         left_arm_cameras_ft = self.left_arm._cameras_ft
         right_arm_cameras_ft = self.right_arm._cameras_ft
+        top_level_cameras_ft = {
+            cam: (self.config.cameras[cam].height, self.config.cameras[cam].width, 3)
+            for cam in self._top_level_cameras
+        }
 
         return {
-            **{f"left_{k}": v for k, v in left_arm_cameras_ft.items()},
-            **{f"right_{k}": v for k, v in right_arm_cameras_ft.items()},
+            **left_arm_cameras_ft,
+            **right_arm_cameras_ft,
+            **top_level_cameras_ft,
         }
 
     @cached_property
@@ -94,11 +107,14 @@ class BiSOFollower(Robot):
 
     @property
     def is_connected(self) -> bool:
-        return self.left_arm.is_connected and self.right_arm.is_connected
+        top_level_cams_connected = all(cam.is_connected for cam in self._top_level_cameras.values())
+        return self.left_arm.is_connected and self.right_arm.is_connected and top_level_cams_connected
 
     def connect(self, calibrate: bool = True) -> None:
         self.left_arm.connect(calibrate)
         self.right_arm.connect(calibrate)
+        for cam in self._top_level_cameras.values():
+            cam.connect()
 
     @property
     def is_calibrated(self) -> bool:
@@ -119,13 +135,26 @@ class BiSOFollower(Robot):
     def get_observation(self) -> RobotObservation:
         obs_dict = {}
 
-        # Add "left_" prefix
         left_obs = self.left_arm.get_observation()
-        obs_dict.update({f"left_{key}": value for key, value in left_obs.items()})
-
-        # Add "right_" prefix
         right_obs = self.right_arm.get_observation()
-        obs_dict.update({f"right_{key}": value for key, value in right_obs.items()})
+
+        left_cam_keys = set(self.left_arm.cameras.keys())
+        right_cam_keys = set(self.right_arm.cameras.keys())
+
+        for key, value in left_obs.items():
+            if key in left_cam_keys:
+                obs_dict[key] = value
+            else:
+                obs_dict[f"left_{key}"] = value
+
+        for key, value in right_obs.items():
+            if key in right_cam_keys:
+                obs_dict[key] = value
+            else:
+                obs_dict[f"right_{key}"] = value
+
+        for cam_key, cam in self._top_level_cameras.items():
+            obs_dict[cam_key] = cam.async_read()
 
         return obs_dict
 
@@ -151,3 +180,5 @@ class BiSOFollower(Robot):
     def disconnect(self):
         self.left_arm.disconnect()
         self.right_arm.disconnect()
+        for cam in self._top_level_cameras.values():
+            cam.disconnect()

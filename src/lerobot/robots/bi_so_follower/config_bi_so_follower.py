@@ -14,8 +14,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from lerobot.cameras import CameraConfig
 from lerobot.robots.so_follower import SOFollowerConfig
 
 from ..config import RobotConfig
@@ -28,3 +29,4 @@ class BiSOFollowerConfig(RobotConfig):
 
     left_arm_config: SOFollowerConfig
     right_arm_config: SOFollowerConfig
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)

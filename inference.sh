@@ -1,0 +1,14 @@
+python -m lerobot.async_inference.robot_client \
+  --server_address=8.tcp.us-cal-1.ngrok.io:14748 \
+  --robot.type=bi_so_follower \
+  --robot.left_arm_config.port=/dev/tty.usbmodem5AB01580631 \
+  --robot.left_arm_config.cameras='{"left": {"type": "opencv", "index_or_path": 2, "width": 640, "height": 480, "fps": 30}}' \
+  --robot.right_arm_config.port=/dev/tty.usbmodem5AB01576271 \
+  --robot.right_arm_config.cameras='{"top": {"type": "opencv", "index_or_path": 1, "width": 640, "height": 480, "fps": 30}, "right": {"type": "opencv", "index_or_path": 0, "width": 640, "height": 480, "fps": 30}}' \
+  --robot.id=bimanual_follower \
+  --policy_type=groot \
+  --pretrained_name_or_path=aractingi/bimanual-handover-groot-10k \
+  --policy_device=cuda \
+  --task="Pick up the white cup with liquid and pour the contents into the open brown cup." \
+  --actions_per_chunk=50 \
+  --chunk_size_threshold=0.5
